@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createServerSupabaseClient, isEmailAllowed } from "@/lib/supabase-server";
 
 interface DraftRequestBody {
   prompt?: string;
@@ -17,6 +18,26 @@ interface DraftRequestBody {
 
 export async function POST(req: NextRequest) {
   try {
+    const supabase = await createServerSupabaseClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return NextResponse.json(
+        { error: "กรุณาเข้าสู่ระบบก่อนใช้งาน AI Drafter" },
+        { status: 401 }
+      );
+    }
+
+    const allowed = await isEmailAllowed(supabase, user.email);
+    if (!allowed) {
+      return NextResponse.json(
+        { error: "บัญชีนี้ไม่ได้รับอนุญาตให้ใช้งานระบบ" },
+        { status: 403 }
+      );
+    }
+
     const body = (await req.json()) as DraftRequestBody;
     const prompt = (body.prompt || "").trim();
 

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import {
   AISettings,
@@ -23,6 +24,8 @@ import TaskDrawer from "@/components/TaskDrawer";
 type ActiveView = "dashboard" | "kanban" | "list" | "gantt" | "presets" | "calendar";
 
 export default function HomePage() {
+  const router = useRouter();
+  const [signingOut, setSigningOut] = useState<boolean>(false);
   const [activeView, setActiveView] = useState<ActiveView>("dashboard");
   const [kanbanCategoryId, setKanbanCategoryId] = useState<string>("all");
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -761,6 +764,27 @@ export default function HomePage() {
                 </div>
               )}
             </div>
+
+            {/* Minimalist Logout Button */}
+            <button
+              type="button"
+              onClick={async () => {
+                if (signingOut) return;
+                setSigningOut(true);
+                try {
+                  await supabase.auth.signOut();
+                } finally {
+                  router.replace("/login");
+                  router.refresh();
+                }
+              }}
+              disabled={signingOut}
+              title="ออกจากระบบ"
+              aria-label="ออกจากระบบ"
+              className="p-2 rounded-full border bg-white text-slate-600 border-slate-200 hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition-colors disabled:opacity-50"
+            >
+              <span className="material-symbols-outlined text-xl">logout</span>
+            </button>
           </div>
         </header>
 
