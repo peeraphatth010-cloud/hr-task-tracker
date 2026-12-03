@@ -21,11 +21,11 @@ const PRIORITY_BADGE: Record<
   { label: string; badgeClass: string }
 > = {
   urgent: {
-    label: "🔥 ด่วนที่สุด (Urgent)",
+    label: "🔥 ด่วนที่สุด",
     badgeClass: "bg-red-600 text-white",
   },
   high: {
-    label: "⚡ สำคัญสูง (High)",
+    label: "⚡ สำคัญสูง",
     badgeClass: "bg-amber-500 text-slate-950",
   },
   medium: {
@@ -56,12 +56,10 @@ export default function ListView({
   const [sortAsc, setSortAsc] = useState<boolean>(true);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
-  const inProgressCount = tasks.filter(
-    (t) => t.status === "in_progress" || t.status === "waiting" || t.status === "todo"
-  ).length;
+  const activeCount = tasks.filter((t) => t.status !== "done").length;
   const doneCount = tasks.filter((t) => t.status === "done").length;
   const urgentCount = tasks.filter(
-    (t) => t.priority === "urgent" || t.priority === "high"
+    (t) => t.status !== "done" && (t.priority === "urgent" || t.priority === "high")
   ).length;
 
   const filtered = tasks
@@ -69,7 +67,10 @@ export default function ListView({
       if (selectedCatId !== "all" && t.category_id !== selectedCatId) return false;
       if (statusFilter === "active" && t.status === "done") return false;
       if (statusFilter === "done" && t.status !== "done") return false;
-      if (statusFilter === "urgent" && t.priority !== "urgent" && t.priority !== "high")
+      if (
+        statusFilter === "urgent" &&
+        (t.status === "done" || (t.priority !== "urgent" && t.priority !== "high"))
+      )
         return false;
       if (tableSearch.trim()) {
         const q = tableSearch.toLowerCase();
@@ -84,7 +85,12 @@ export default function ListView({
       let cmp = 0;
       if (sortBy === "priority") {
         const rank = { urgent: 1, high: 2, medium: 3, low: 4 };
-        cmp = rank[a.priority] - rank[b.priority];
+        const effectiveRankA = a.status === "done" ? 5 : rank[a.priority];
+        const effectiveRankB = b.status === "done" ? 5 : rank[b.priority];
+        cmp = effectiveRankA - effectiveRankB;
+        if (cmp === 0 && a.status === "done" && b.status === "done") {
+          cmp = rank[a.priority] - rank[b.priority];
+        }
         if (cmp === 0) {
           cmp = (a.due_date || "9999").localeCompare(b.due_date || "9999");
         }
@@ -123,7 +129,7 @@ export default function ListView({
   };
 
   return (
-    <div className="flex flex-col w-full pb-12 space-y-5">
+    <div className="flex flex-col w-full min-w-0 pb-12 space-y-5">
       {/* Header */}
       <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1">
@@ -131,7 +137,10 @@ export default function ListView({
             ตารางรายการงานทั้งหมด (List View)
           </h1>
           <p className="text-base text-slate-600">
-            แสดงรายการงานทั้งหมด {tasks.length} งาน • คลิกที่ชื่องานเพื่อเปิดดูรายละเอียดและเช็กลิสต์
+            {filtered.length === tasks.length
+              ? `แสดงรายการงานทั้งหมด ${tasks.length} งาน`
+              : `กำลังแสดง ${filtered.length} จากทั้งหมด ${tasks.length} งาน`}{" "}
+            • คลิกที่ชื่องานเพื่อเปิดดูรายละเอียดและเช็กลิสต์
           </p>
         </div>
       </div>
@@ -143,12 +152,15 @@ export default function ListView({
           {[
             { id: "all", label: `ทั้งหมด (${tasks.length})` },
             { id: "urgent", label: `🔥 งานด่วน/สำคัญสูง (${urgentCount})` },
-            { id: "active", label: `⏳ กำลังทำ (${inProgressCount})` },
+            { id: "active", label: `⏳ ยังไม่เสร็จ (${activeCount})` },
             { id: "done", label: `✅ เสร็จแล้ว (${doneCount})` },
           ].map((tab) => (
             <button
               key={tab.id}
-              onClick={() => setStatusFilter(tab.id)}
+              onClick={() => {
+                setStatusFilter(tab.id);
+                setSelectedIds(new Set());
+              }}
               className={`px-4 py-2.5 rounded-2xl text-sm font-bold transition-all ${
                 statusFilter === tab.id
                   ? "bg-primary-container text-white shadow-sm"
@@ -164,7 +176,10 @@ export default function ListView({
         <div className="flex items-center gap-3 flex-wrap">
           <select
             value={selectedCatId}
-            onChange={(e) => setSelectedCatId(e.target.value)}
+            onChange={(e) => {
+              setSelectedCatId(e.target.value);
+              setSelectedIds(new Set());
+            }}
             className="px-4 py-2.5 rounded-2xl bg-slate-100 text-slate-800 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-primary"
           >
             <option value="all">ทุกหมวดหมู่ HR</option>
@@ -178,7 +193,10 @@ export default function ListView({
           <input
             type="text"
             value={tableSearch}
-            onChange={(e) => setTableSearch(e.target.value)}
+            onChange={(e) => {
+              setTableSearch(e.target.value);
+              setSelectedIds(new Set());
+            }}
             placeholder="ค้นหาชื่องานในตาราง..."
             className="px-4 py-2.5 rounded-2xl bg-slate-100 text-slate-900 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary min-w-[220px]"
           />
@@ -235,11 +253,11 @@ export default function ListView({
       )}
 
       {/* High-Readability Master Table */}
-      <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-200 overflow-x-auto">
-        <table className="w-full text-left border-collapse min-w-[820px]">
+      <div className="bg-white rounded-3xl p-5 shadow-sm border border-slate-200 overflow-x-auto">
+        <table className="w-full text-left border-collapse table-fixed min-w-[960px]">
           <thead>
             <tr className="border-b-2 border-slate-200 text-slate-700 text-sm font-extrabold">
-              <th className="py-4 px-3 w-12">
+              <th className="py-3.5 px-2.5 w-11">
                 <input
                   type="checkbox"
                   disabled={isViewer}
@@ -250,34 +268,44 @@ export default function ListView({
               </th>
               <th
                 onClick={() => toggleSort("priority")}
-                className="py-4 px-3 w-44 cursor-pointer hover:text-primary"
+                className="py-3.5 px-2.5 w-[136px] cursor-pointer hover:text-primary whitespace-nowrap"
               >
                 ความสำคัญ {sortBy === "priority" && (sortAsc ? "↑" : "↓")}
               </th>
               <th
                 onClick={() => toggleSort("title")}
-                className="py-4 px-3 cursor-pointer hover:text-primary"
+                className="py-3.5 px-3 cursor-pointer hover:text-primary"
               >
                 ชื่องาน (คลิกเพื่อดูรายละเอียด) {sortBy === "title" && (sortAsc ? "↑" : "↓")}
               </th>
-              <th className="py-4 px-3 w-48">หมวดหมู่</th>
+              <th className="py-3.5 px-2.5 w-[156px] whitespace-nowrap">หมวดหมู่</th>
               <th
                 onClick={() => toggleSort("status")}
-                className="py-4 px-3 w-48 cursor-pointer hover:text-primary"
+                className="py-3.5 px-2.5 w-[178px] cursor-pointer hover:text-primary whitespace-nowrap"
               >
                 สถานะ {sortBy === "status" && (sortAsc ? "↑" : "↓")}
               </th>
               <th
                 onClick={() => toggleSort("due_date")}
-                className="py-4 px-3 w-44 cursor-pointer hover:text-primary"
+                className="py-3.5 px-2.5 w-[136px] cursor-pointer hover:text-primary whitespace-nowrap"
               >
                 วันครบกำหนด {sortBy === "due_date" && (sortAsc ? "↑" : "↓")}
               </th>
-              <th className="py-4 px-3 w-36 text-right">ความคืบหน้า</th>
-              <th className="py-4 px-3 w-16 text-center">ลบ</th>
+              <th className="py-3.5 px-2.5 w-[124px] text-right whitespace-nowrap">ความคืบหน้า</th>
+              <th className="py-3.5 px-2 w-12 text-center whitespace-nowrap">ลบ</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200/80">
+            {filtered.length === 0 && (
+              <tr>
+                <td colSpan={8} className="py-12 text-center text-slate-500">
+                  <div className="text-3xl mb-2">📭</div>
+                  <div className="text-base font-bold text-slate-700">
+                    ไม่พบรายการงานตามเงื่อนไขที่เลือก
+                  </div>
+                </td>
+              </tr>
+            )}
             {filtered.map((task) => {
               const isDone = task.status === "done";
               const diff = getDaysDiffFromToday(task.due_date);
@@ -307,7 +335,7 @@ export default function ListView({
                       : "hover:bg-slate-50"
                   }`}
                 >
-                  <td className="py-4 px-3">
+                  <td className="py-4 px-2.5">
                     <input
                       type="checkbox"
                       disabled={isViewer}
@@ -318,14 +346,14 @@ export default function ListView({
                   </td>
 
                   {/* Priority Badge */}
-                  <td className="py-4 px-3">
+                  <td className="py-4 px-2.5">
                     {isDone ? (
-                      <span className="px-3 py-1.5 rounded-xl text-sm font-extrabold inline-block bg-emerald-100 text-emerald-800">
+                      <span className="px-2.5 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center whitespace-nowrap bg-emerald-100 text-emerald-800">
                         ✅ เสร็จแล้ว
                       </span>
                     ) : (
                       <span
-                        className={`px-3 py-1.5 rounded-xl text-sm font-extrabold inline-block ${pInfo.badgeClass}`}
+                        className={`px-2.5 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center whitespace-nowrap ${pInfo.badgeClass}`}
                       >
                         {pInfo.label}
                       </span>
@@ -335,50 +363,59 @@ export default function ListView({
                   {/* Task Title & Description */}
                   <td
                     onClick={() => onSelectTask(task)}
-                    className="py-4 px-3 cursor-pointer"
+                    className="py-4 px-3 cursor-pointer overflow-hidden"
                   >
-                    <div className="text-lg font-extrabold text-slate-900 hover:text-primary transition-colors">
+                    <div
+                      title={task.title}
+                      className={`text-base font-extrabold leading-snug hover:text-primary transition-colors line-clamp-2 break-words ${
+                        isDone ? "text-slate-700" : "text-slate-900"
+                      }`}
+                    >
                       {task.title}
                     </div>
                     {task.description && (
-                      <div className="text-sm text-slate-600 mt-0.5 line-clamp-1">
+                      <div
+                        title={task.description}
+                        className="text-xs text-slate-500 mt-1 truncate"
+                      >
                         {task.description}
                       </div>
                     )}
                   </td>
 
                   {/* Category */}
-                  <td className="py-4 px-3">
+                  <td className="py-4 px-2.5 overflow-hidden">
                     {task.category ? (
                       <span
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-bold"
+                        title={task.category.name}
+                        className="inline-flex items-center gap-1.5 max-w-full px-2.5 py-1.5 rounded-xl text-xs font-bold"
                         style={{
                           backgroundColor: `${task.category.color}18`,
                           color: task.category.color,
                         }}
                       >
                         <span
-                          className="w-2.5 h-2.5 rounded-full"
+                          className="w-2 h-2 rounded-full shrink-0"
                           style={{ backgroundColor: task.category.color }}
                         ></span>
-                        {task.category.name}
+                        <span className="truncate">{task.category.name}</span>
                       </span>
                     ) : (
-                      <span className="px-3 py-1.5 rounded-xl bg-slate-100 text-sm font-bold">
+                      <span className="inline-block px-2.5 py-1.5 rounded-xl bg-slate-100 text-xs font-bold whitespace-nowrap">
                         ทั่วไป
                       </span>
                     )}
                   </td>
 
                   {/* Inline Status Selector */}
-                  <td className="py-4 px-3">
+                  <td className="py-4 px-2.5">
                     <select
                       disabled={isViewer}
                       value={task.status}
                       onChange={(e) =>
                         onStatusChange(task.id, e.target.value as TaskStatus)
                       }
-                      className={`px-3.5 py-2 rounded-xl text-sm font-extrabold cursor-pointer border focus:outline-none ${
+                      className={`w-full px-2.5 py-2 rounded-xl text-xs font-extrabold cursor-pointer border focus:outline-none ${
                         task.status === "done"
                           ? "bg-emerald-100 text-emerald-900 border-emerald-300"
                           : task.status === "in_progress"
@@ -396,9 +433,9 @@ export default function ListView({
                   </td>
 
                   {/* Due Date */}
-                  <td className="py-4 px-3">
+                  <td className="py-4 px-2.5">
                     <div
-                      className={`text-base font-extrabold ${
+                      className={`text-sm font-extrabold whitespace-nowrap ${
                         isOverdue
                           ? "text-red-700"
                           : isD3
@@ -411,8 +448,8 @@ export default function ListView({
                     {!isDone && diff !== null && (
                       <div className="mt-1">
                         {isBlinkRed ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-600 text-white text-xs font-extrabold animate-pulse shadow-sm">
-                            <span className="relative flex h-2 w-2">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-red-600 text-white text-[11px] font-extrabold animate-pulse shadow-sm whitespace-nowrap">
+                            <span className="relative flex h-2 w-2 shrink-0">
                               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-90"></span>
                               <span className="relative inline-flex rounded-full h-2 w-2 bg-white"></span>
                             </span>
@@ -426,7 +463,7 @@ export default function ListView({
                           </span>
                         ) : (
                           <span
-                            className={`text-sm font-bold ${
+                            className={`text-xs font-bold whitespace-nowrap ${
                               isD3 ? "text-amber-700" : "text-slate-500"
                             }`}
                           >
@@ -438,14 +475,14 @@ export default function ListView({
                   </td>
 
                   {/* Checklist Progress */}
-                  <td className="py-4 px-3 text-right">
-                    <div className="inline-flex flex-col items-end w-28">
-                      <span className="text-sm font-extrabold text-slate-800 mb-1">
+                  <td className="py-4 px-2.5 text-right">
+                    <div className="inline-flex flex-col items-end w-full max-w-[106px]">
+                      <span className="text-xs font-extrabold text-slate-800 mb-1 whitespace-nowrap">
                         {items.length > 0
                           ? `${doneItems}/${items.length} ข้อ (${pct}%)`
                           : `${pct}%`}
                       </span>
-                      <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+                      <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
                         <div
                           className={`h-full rounded-full ${
                             task.status === "done" ? "bg-emerald-600" : "bg-blue-600"
@@ -457,19 +494,21 @@ export default function ListView({
                   </td>
 
                   {/* Delete Button */}
-                  <td className="py-4 px-3 text-center">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (window.confirm(`ต้องการลบงาน "${task.title}" ใช่หรือไม่?`)) {
-                          onDeleteTask(task.id);
-                        }
-                      }}
-                      title="ลบงานนี้"
-                      className="w-8 h-8 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 inline-flex items-center justify-center transition-colors"
-                    >
-                      <span className="material-symbols-outlined text-lg">delete</span>
-                    </button>
+                  <td className="py-4 px-2 text-center">
+                    {!isViewer && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (window.confirm(`ต้องการลบงาน "${task.title}" ใช่หรือไม่?`)) {
+                            onDeleteTask(task.id);
+                          }
+                        }}
+                        title="ลบงานนี้"
+                        className="w-8 h-8 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 inline-flex items-center justify-center transition-colors"
+                      >
+                        <span className="material-symbols-outlined text-lg">delete</span>
+                      </button>
+                    )}
                   </td>
                 </tr>
               );

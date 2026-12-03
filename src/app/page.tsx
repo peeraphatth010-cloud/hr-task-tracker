@@ -573,7 +573,7 @@ export default function HomePage() {
       </aside>
 
       {/* MAIN CONTENT SHELL */}
-      <div className="lg:pl-72 flex flex-col min-h-screen w-full">
+      <div className="lg:pl-72 flex flex-col min-h-screen w-full min-w-0">
         {/* TOPBAR HEADER */}
         <header className="fixed top-0 left-0 lg:left-72 right-0 h-16 bg-surface-container-lowest/90 backdrop-blur-xl z-30 px-6 flex items-center justify-between shadow-[0_1px_8px_rgba(0,0,0,0.04)] gap-3">
           {/* Global Search Input */}
@@ -765,7 +765,7 @@ export default function HomePage() {
         </header>
 
         {/* MAIN VIEW WORKSPACE */}
-        <main className="w-full pt-20 px-6 py-6 flex-1">
+        <main className="w-full min-w-0 pt-20 px-6 py-6 flex-1">
           {initialLoading ? (
             <div className="h-96 flex flex-col items-center justify-center gap-3 text-slate-600">
               <div className="w-10 h-10 rounded-full border-4 border-primary-container border-t-transparent animate-spin" />
